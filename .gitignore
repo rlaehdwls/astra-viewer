@@ -1,0 +1,10 @@
+/venv/
+/OpenNI2/
+app/build/
+app/dist/
+app/AstraViewer.icns
+__pycache__/
+*.png
+.DS_Store
+test/usbdesc
+app/*.spec

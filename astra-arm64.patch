@@ -1,0 +1,253 @@
+diff --git a/Source/Core/Makefile b/Source/Core/Makefile
+index a3bb73f..554dbf3 100644
+--- a/Source/Core/Makefile
++++ b/Source/Core/Makefile
+@@ -15,8 +15,8 @@ SRC_FILES = \
+ 	../../ThirdParty/LibJPEG/*.c \
+ 
+ ifeq ("$(OSTYPE)","Darwin")
+-	INC_DIRS += /opt/local/include
+-	LIB_DIRS += /opt/local/lib
++	INC_DIRS += /opt/homebrew/include
++	LIB_DIRS += /opt/homebrew/lib
+ 	LDFLAGS += -framework CoreFoundation -framework IOKit
+ endif
+ 
+diff --git a/Source/Core/OniContext.cpp b/Source/Core/OniContext.cpp
+index 153c7c6..a286062 100644
+--- a/Source/Core/OniContext.cpp
++++ b/Source/Core/OniContext.cpp
+@@ -451,10 +451,19 @@ OniStatus Context::deviceOpen(const char* uri, const char* mode, OniDeviceHandle
+ 		m_errorLogger.Append("Couldn't allocate memory for DeviceHandle");
+ 		return ONI_STATUS_ERROR;
+ 	}
+-	*pDevice = pDeviceHandle;
+ 	pDeviceHandle->pDevice = pMyDevice;
+ 
+-	return pMyDevice->open(mode);
++	// Only hand out the handle when the open worked; otherwise the caller would
++	// later close a device that was never opened and corrupt its open count.
++	OniStatus rc = pMyDevice->open(mode);
++	if (rc != ONI_STATUS_OK)
++	{
++		XN_DELETE(pDeviceHandle);
++		*pDevice = NULL;
++		return rc;
++	}
++	*pDevice = pDeviceHandle;
++	return ONI_STATUS_OK;
+ }
+ 
+ OniStatus Context::deviceClose(OniDeviceHandle device)
+diff --git a/Source/Core/OniDevice.cpp b/Source/Core/OniDevice.cpp
+index 24511f0..8b8f15d 100644
+--- a/Source/Core/OniDevice.cpp
++++ b/Source/Core/OniDevice.cpp
+@@ -58,8 +58,9 @@ Device::~Device()
+ 
+ OniStatus Device::open(const char* mode)
+ {
+-	if (m_openCount == 0)
++	if (m_openCount == 0 || m_deviceHandle == NULL)
+ 	{
++		m_openCount = 0;
+ 		m_deviceHandle = m_driverHandler.deviceOpen(m_pInfo->uri, mode);
+ 		if (m_deviceHandle == NULL)
+ 		{
+@@ -73,6 +74,10 @@ OniStatus Device::open(const char* mode)
+ 
+ OniStatus Device::close()
+ {
++	if (m_openCount <= 0)
++	{
++		return ONI_STATUS_ERROR;
++	}
+ 	--m_openCount;
+ 
+ 	if (m_openCount == 0)
+diff --git a/Source/DepthUtils/Makefile b/Source/DepthUtils/Makefile
+index ce4de1f..fc9de65 100644
+--- a/Source/DepthUtils/Makefile
++++ b/Source/DepthUtils/Makefile
+@@ -12,8 +12,8 @@ SRC_FILES = \
+ 	*.cpp \
+ 
+ ifeq ("$(OSTYPE)","Darwin")
+-	INC_DIRS += /opt/local/include
+-	LIB_DIRS += /opt/local/lib
++	INC_DIRS += /opt/homebrew/include
++	LIB_DIRS += /opt/homebrew/lib
+ 	LDFLAGS += -framework CoreFoundation -framework IOKit
+ endif
+ 
+diff --git a/Source/Drivers/DummyDevice/Makefile b/Source/Drivers/DummyDevice/Makefile
+index bb4ebc7..2dce260 100644
+--- a/Source/Drivers/DummyDevice/Makefile
++++ b/Source/Drivers/DummyDevice/Makefile
+@@ -10,8 +10,8 @@ SRC_FILES = \
+ 	*.cpp
+ 
+ ifeq ("$(OSTYPE)","Darwin")
+-	INC_DIRS += /opt/local/include
+-	LIB_DIRS += /opt/local/lib
++	INC_DIRS += /opt/homebrew/include
++	LIB_DIRS += /opt/homebrew/lib
+ 	LDFLAGS += -framework CoreFoundation -framework IOKit
+ endif
+ 
+diff --git a/Source/Drivers/OniFile/Makefile b/Source/Drivers/OniFile/Makefile
+index 69daf8f..3e67a71 100644
+--- a/Source/Drivers/OniFile/Makefile
++++ b/Source/Drivers/OniFile/Makefile
+@@ -17,8 +17,8 @@ SRC_FILES = \
+ 
+ 
+ ifeq ("$(OSTYPE)","Darwin")
+-	INC_DIRS += /opt/local/include
+-	LIB_DIRS += /opt/local/lib
++	INC_DIRS += /opt/homebrew/include
++	LIB_DIRS += /opt/homebrew/lib
+ #	LDFLAGS += -framework CoreFoundation -framework IOKit
+ endif
+ 
+diff --git a/Source/Drivers/PS1080/Makefile b/Source/Drivers/PS1080/Makefile
+index fdcc213..d25072b 100644
+--- a/Source/Drivers/PS1080/Makefile
++++ b/Source/Drivers/PS1080/Makefile
+@@ -21,8 +21,8 @@ SRC_FILES = \
+ 
+ 
+ ifeq ("$(OSTYPE)","Darwin")
+-	INC_DIRS += /opt/local/include
+-	LIB_DIRS += /opt/local/lib
++	INC_DIRS += /opt/homebrew/include
++	LIB_DIRS += /opt/homebrew/lib
+ 	LDFLAGS += -framework CoreFoundation -framework IOKit
+ endif
+ 
+diff --git a/Source/Drivers/PS1080/PS1080Console/Makefile b/Source/Drivers/PS1080/PS1080Console/Makefile
+index 4737d91..9785041 100644
+--- a/Source/Drivers/PS1080/PS1080Console/Makefile
++++ b/Source/Drivers/PS1080/PS1080Console/Makefile
+@@ -14,8 +14,8 @@ LIB_DIRS = ../../../../ThirdParty/PSCommon/XnLib/Bin/$(PLATFORM)-$(CFG)
+ USED_LIBS = XnLib OpenNI2 dl pthread
+ 
+ ifeq ("$(OSTYPE)","Darwin")
+-	INC_DIRS += /opt/local/include
+-	LIB_DIRS += /opt/local/lib
++	INC_DIRS += /opt/homebrew/include
++	LIB_DIRS += /opt/homebrew/lib
+ 	LDFLAGS += -framework CoreFoundation -framework IOKit
+ endif
+ 
+diff --git a/Source/Drivers/PS1080/Sensor/XnDeviceEnumeration.cpp b/Source/Drivers/PS1080/Sensor/XnDeviceEnumeration.cpp
+index 5cfda9e..589f700 100644
+--- a/Source/Drivers/PS1080/Sensor/XnDeviceEnumeration.cpp
++++ b/Source/Drivers/PS1080/Sensor/XnDeviceEnumeration.cpp
+@@ -37,6 +37,11 @@ XnDeviceEnumeration::XnUsbId XnDeviceEnumeration::ms_supportedProducts[] =
+ 	{ 0x1D27, 0x0600 },
+ 	{ 0x1D27, 0x0601 },
+ 	{ 0x1D27, 0x0609 },
++	{ 0x2BC5, 0x0401 },
++	{ 0x2BC5, 0x0402 },
++	{ 0x2BC5, 0x0403 },
++	{ 0x2BC5, 0x0404 },
++	{ 0x2BC5, 0x0407 },
+ };
+ 
+ XnUInt32 XnDeviceEnumeration::ms_supportedProductsCount = sizeof(XnDeviceEnumeration::ms_supportedProducts) / sizeof(XnDeviceEnumeration::ms_supportedProducts[0]);
+diff --git a/Source/Drivers/PSLink/Makefile b/Source/Drivers/PSLink/Makefile
+index 7a72def..e9423fc 100644
+--- a/Source/Drivers/PSLink/Makefile
++++ b/Source/Drivers/PSLink/Makefile
+@@ -19,8 +19,8 @@ LIB_DIRS += $(BIN_DIR)/$(PLATFORM)-$(CFG)
+ USED_LIBS = XnLib dl pthread
+ 
+ ifeq ("$(OSTYPE)","Darwin")
+-	INC_DIRS += /opt/local/include
+-	LIB_DIRS += /opt/local/lib
++	INC_DIRS += /opt/homebrew/include
++	LIB_DIRS += /opt/homebrew/lib
+ 	LDFLAGS += -framework CoreFoundation -framework IOKit
+ endif
+ 
+diff --git a/Source/Drivers/PSLink/PSLinkConsole/Makefile b/Source/Drivers/PSLink/PSLinkConsole/Makefile
+index 0f0ff97..8169254 100644
+--- a/Source/Drivers/PSLink/PSLinkConsole/Makefile
++++ b/Source/Drivers/PSLink/PSLinkConsole/Makefile
+@@ -18,8 +18,8 @@ LIB_DIRS = ../../../../ThirdParty/PSCommon/XnLib/Bin/$(PLATFORM)-$(CFG)
+ USED_LIBS = OpenNI2 XnLib dl pthread
+ 
+ ifeq ("$(OSTYPE)","Darwin")
+-	INC_DIRS += /opt/local/include
+-	LIB_DIRS += /opt/local/lib
++	INC_DIRS += /opt/homebrew/include
++	LIB_DIRS += /opt/homebrew/lib
+ 	LDFLAGS += -framework CoreFoundation -framework IOKit
+ endif
+ 
+diff --git a/ThirdParty/PSCommon/BuildSystem/CommonDefs.mak b/ThirdParty/PSCommon/BuildSystem/CommonDefs.mak
+index dd88b04..4b31305 100644
+--- a/ThirdParty/PSCommon/BuildSystem/CommonDefs.mak
++++ b/ThirdParty/PSCommon/BuildSystem/CommonDefs.mak
+@@ -16,6 +16,8 @@ else ifneq (,$(findstring i686,$(MACHINE)))
+ 	HOST_PLATFORM = x86
+ else ifneq (,$(findstring i386,$(MACHINE)))
+ 	HOST_PLATFORM = x86
++else ifneq (,$(findstring arm64,$(MACHINE)))
++	HOST_PLATFORM = Arm64
+ else ifneq (,$(findstring arm,$(MACHINE)))
+ 	HOST_PLATFORM = Arm
+ else
+diff --git a/ThirdParty/PSCommon/BuildSystem/Platform.Arm64 b/ThirdParty/PSCommon/BuildSystem/Platform.Arm64
+new file mode 100644
+index 0000000..0d7c2e2
+--- /dev/null
++++ b/ThirdParty/PSCommon/BuildSystem/Platform.Arm64
+@@ -0,0 +1,9 @@
++# Apple Silicon / aarch64
++export GLUT_SUPPORTED=0
++ifeq ("$(OSTYPE)","Darwin")
++	CFLAGS += -arch arm64
++	LDFLAGS += -arch arm64
++endif
++ifeq "$(CFG)" "Release"
++	CFLAGS += -O2 -fno-strict-aliasing
++endif
+diff --git a/ThirdParty/PSCommon/XnLib/Source/Linux/XnLinuxUSB.cpp b/ThirdParty/PSCommon/XnLib/Source/Linux/XnLinuxUSB.cpp
+index 3db8048..863721d 100644
+--- a/ThirdParty/PSCommon/XnLib/Source/Linux/XnLinuxUSB.cpp
++++ b/ThirdParty/PSCommon/XnLib/Source/Linux/XnLinuxUSB.cpp
+@@ -634,7 +634,7 @@ XN_C_API XnStatus xnUSBEnumerateDevices(XnUInt16 nVendorID, XnUInt16 nProductID,
+ 		// check if this is the requested device
+ 		if (desc.idVendor == nVendorID && desc.idProduct == nProductID)
+ 		{
+-			sprintf(aResult[nCurrent], "%04hx/%04hx@%hhu/%hhu", nVendorID, nProductID, libusb_get_bus_number(pDevice), libusb_get_device_address(pDevice));
++			snprintf(aResult[nCurrent], sizeof(aResult[nCurrent]), "%04hx/%04hx@%hhu/%hhu", nVendorID, nProductID, libusb_get_bus_number(pDevice), libusb_get_device_address(pDevice));
+ 			nCurrent++;
+ 		}
+ 	}
+@@ -754,7 +754,7 @@ XN_C_API XnStatus xnUSBOpenDeviceByPath(const XnUSBConnectionString strDevicePat
+ 	XnUInt8 nAddress = 0;
+ 	sscanf(strDevicePath, "%hx/%hx@%hhu/%hhu", &nVendorID, &nProductID, &nBus, &nAddress);
+ 	
+-	if (nVendorID == 0 || nProductID == 0 || nBus == 0 || nAddress == 0)
++	if (nVendorID == 0 || nProductID == 0 || nAddress == 0)  // bus 0 is valid on macOS
+ 	{
+ 		XN_LOG_WARNING_RETURN(XN_STATUS_USB_DEVICE_OPEN_FAILED, "Invalid connection string: %s", strDevicePath);
+ 	}
+diff --git a/ThirdParty/PSCommon/XnLib/Source/Makefile b/ThirdParty/PSCommon/XnLib/Source/Makefile
+index 9df62c8..c76700e 100644
+--- a/ThirdParty/PSCommon/XnLib/Source/Makefile
++++ b/ThirdParty/PSCommon/XnLib/Source/Makefile
+@@ -10,8 +10,8 @@ SRC_FILES = \
+ 	Linux/*.cpp
+ 
+ ifeq ("$(OSTYPE)","Darwin")
+-	INC_DIRS += /opt/local/include
+-	LIB_DIRS += /opt/local/lib
++	INC_DIRS += /opt/homebrew/include
++	LIB_DIRS += /opt/homebrew/lib
+ 	LDFLAGS += -framework CoreFoundation -framework IOKit
+ endif
+ 

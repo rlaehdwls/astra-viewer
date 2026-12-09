@@ -1,0 +1,21 @@
+--- a/openni/utils.py
++++ b/openni/utils.py
+@@ -87,8 +87,8 @@
+ 
+ 
+ class CEnumMeta(type(ctypes.c_int)):
+-    def __new__(cls, name, bases, namespace):
+-        cls2 = type(ctypes.c_int).__new__(cls, name, bases, namespace)
++    def __init__(cls2, name, bases, namespace):
++        super().__init__(name, bases, namespace)
+         if namespace.get("__module__") != __name__:
+             namespace["_values_"].clear()
+             for name in namespace["_names_"].keys():
+@@ -97,7 +97,6 @@
+                 setattr(cls2, name, cls2(namespace[name]))
+                 namespace["_names_"][name] = namespace[name]
+                 namespace["_values_"][namespace[name]] = name
+-        return cls2
+ 
+ 
+ def with_meta(meta, base=object):
