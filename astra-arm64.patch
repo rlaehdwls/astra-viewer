@@ -201,19 +201,22 @@ index dd88b04..4b31305 100644
  else
 diff --git a/ThirdParty/PSCommon/BuildSystem/Platform.Arm64 b/ThirdParty/PSCommon/BuildSystem/Platform.Arm64
 new file mode 100644
-index 0000000..0d7c2e2
+index 0000000..c74bfcb
 --- /dev/null
 +++ b/ThirdParty/PSCommon/BuildSystem/Platform.Arm64
-@@ -0,0 +1,9 @@
+@@ -0,0 +1,12 @@
 +# Apple Silicon / aarch64
 +export GLUT_SUPPORTED=0
 +ifeq ("$(OSTYPE)","Darwin")
-+	CFLAGS += -arch arm64
-+	LDFLAGS += -arch arm64
++	CFLAGS += -arch arm64 -mmacosx-version-min=11.0
++	LDFLAGS += -arch arm64 -mmacosx-version-min=11.0
 +endif
 +ifeq "$(CFG)" "Release"
 +	CFLAGS += -O2 -fno-strict-aliasing
 +endif
++
++# newer clang flags many legacy warnings; do not fail the build on them
++export ALLOW_WARNINGS=1
 diff --git a/ThirdParty/PSCommon/XnLib/Source/Linux/XnLinuxUSB.cpp b/ThirdParty/PSCommon/XnLib/Source/Linux/XnLinuxUSB.cpp
 index 3db8048..863721d 100644
 --- a/ThirdParty/PSCommon/XnLib/Source/Linux/XnLinuxUSB.cpp

@@ -1,4 +1,4 @@
-"""Astra Viewer - Orbbec Astra Mini viewer for Apple Silicon Macs.
+"""Astra Viewer - Orbbec Astra Mini viewer for Apple Silicon Macs (macOS 11+).
 
 Uses the open-source OpenNI2 PS1080 driver (patched for arm64 + Orbbec USB IDs).
 UI is Qt (PySide6); the camera runs in a worker thread so the window never blocks.
@@ -26,7 +26,6 @@ import queue
 import sys
 import time
 
-import cv2
 import numpy as np
 from openni import openni2
 from PySide6.QtCore import QPointF, QRectF, Qt, QThread, QTimer, Signal
@@ -117,7 +116,41 @@ class Camera:
         self.dev.close()
 
 
-# --- frame conversion (all outputs are RGB uint8) ----------------------------
+# --- frame conversion (all outputs are RGB uint8, numpy only) ----------------
+# Turbo colormap (Google, Apache-2.0), 256 x RGB; index 0 = dark blue ... 255 = dark red
+TURBO_LUT = np.frombuffer(bytes.fromhex(
+    "30123b32154333184a341b51351e5836215f37246638276d392a733a2d793b2f803c32863d358b3e38913f3b973f3e9c"
+    "4040a24143a74146ac4249b1424bb5434eba4451bf4454c34456c74559cb455ccf455ed34661d64664da4666dd4669e0"
+    "466be3476ee64771e94773eb4776ee4778f0477bf2467df44680f64682f84685fa4687fb458afc458cfd448ffe4391fe"
+    "4294ff4196ff4099ff3e9bfe3d9efe3ba0fd3aa3fc38a5fb37a8fa35abf833adf731aff52fb2f42eb4f22cb7f02ab9ee"
+    "28bceb27bee925c0e723c3e422c5e220c7df1fc9dd1ecbda1ccdd81bd0d51ad2d21ad4d019d5cd18d7ca18d9c818dbc5"
+    "18ddc218dec018e0bd19e2bb19e3b91ae4b61ce6b41de7b21fe9af20eaac22ebaa25eca727eea42aefa12cf09e2ff19b"
+    "32f29835f39438f4913cf58e3ff68a43f78746f8844af8804ef97d52fa7a55fa7659fb735dfc6f61fc6c65fd6969fd66"
+    "6dfe6271fe5f75fe5c79fe597dff5680ff5384ff5188ff4e8bff4b8fff4992ff4796fe4499fe429cfe409ffd3fa1fd3d"
+    "a4fc3ca7fc3aa9fb39acfb38affa37b1f936b4f836b7f735b9f635bcf534bef434c1f334c3f134c6f034c8ef34cbed34"
+    "cdec34d0ea34d2e935d4e735d7e535d9e436dbe236dde037dfdf37e1dd37e3db38e5d938e7d739e9d539ebd339ecd13a"
+    "eecf3aefcd3af1cb3af2c93af4c73af5c53af6c33af7c13af8be39f9bc39faba39fbb838fbb637fcb336fcb136fdae35"
+    "fdac34fea933fea732fea431fea130fe9e2ffe9b2dfe992cfe962bfe932afe9029fd8d27fd8a26fc8725fc8423fb8122"
+    "fb7e21fa7b1ff9781ef9751df8721cf76f1af66c19f56918f46617f36315f26014f15d13f05b12ef5811ed5510ec530f"
+    "eb500eea4e0de84b0ce7490ce5470be4450ae2430ae14109df3f08dd3d08dc3b07da3907d83706d63506d43305d23105"
+    "d02f05ce2d04cc2b04ca2a04c82803c52603c32503c12302be2102bc2002b91e02b71d02b41b01b21a01af1801ac1701"
+    "a91601a71401a41301a112019e10019b0f01980e01950d01920b018e0a018b09028808028507028106027e05027a0403"
+), np.uint8).reshape(256, 3)
+
+
+def yuyv_to_rgb(yuyv):
+    """YUYV 4:2:2 (h, w, 2) -> RGB, BT.601 limited range."""
+    y = yuyv[:, :, 0].astype(np.float32) - 16
+    u = np.repeat(yuyv[:, 0::2, 1], 2, axis=1).astype(np.float32) - 128
+    v = np.repeat(yuyv[:, 1::2, 1], 2, axis=1).astype(np.float32) - 128
+    y *= 1.164
+    rgb = np.empty(yuyv.shape[:2] + (3,), np.float32)
+    rgb[..., 0] = y + 1.596 * v
+    rgb[..., 1] = y - 0.392 * u - 0.813 * v
+    rgb[..., 2] = y + 2.017 * u
+    return np.clip(rgb, 0, 255).astype(np.uint8)
+
+
 def depth_array(f):
     return np.frombuffer(f.get_buffer_as_uint16(), dtype=np.uint16).reshape(f.height, f.width).copy()
 
@@ -127,7 +160,7 @@ def colorize_depth(a):
     nz = a[a > 0]
     lo, hi = np.percentile(nz, [2, 98]) if nz.size else (0, 4000)
     norm = np.clip((a.astype(np.float32) - lo) / max(hi - lo, 1) * 255, 0, 255).astype(np.uint8)
-    rgb = cv2.cvtColor(cv2.applyColorMap(255 - norm, cv2.COLORMAP_TURBO), cv2.COLOR_BGR2RGB)
+    rgb = TURBO_LUT[255 - norm]                             # near = red, far = blue
     rgb[a == 0] = (22, 23, 26)
     return rgb, float(lo), float(hi), nz.size / a.size
 
@@ -137,12 +170,12 @@ def convert_side(f, kind):
         a = np.frombuffer(f.get_buffer_as_uint16(), dtype=np.uint16).reshape(f.height, f.width)
         lo, hi = np.percentile(a, [1, 99.5])
         g = np.clip((a.astype(np.float32) - lo) / max(hi - lo, 1) * 255, 0, 255).astype(np.uint8)
-        return cv2.cvtColor(g, cv2.COLOR_GRAY2RGB)
+        return np.repeat(g[:, :, None], 3, axis=2)
     buf = f.get_buffer_as_uint8()
     if kind == "hd":
         return np.frombuffer(buf, dtype=np.uint8).reshape(f.height, f.width, 3).copy()
     yuyv = np.frombuffer(buf, dtype=np.uint8).reshape(f.height, f.width, 2)
-    return cv2.cvtColor(yuyv, cv2.COLOR_YUV2RGB_YUYV)
+    return yuyv_to_rgb(yuyv)
 
 
 class CameraWorker(QThread):
@@ -274,14 +307,24 @@ QPushButton#accent:disabled {{ background: #1d3350; color: #6d7f99; }}
 """
 
 # turbo colours for the legend: near (red) on the left -> far (blue) on the right
-TURBO = cv2.cvtColor(cv2.applyColorMap(np.arange(255, -1, -1, dtype=np.uint8)[None, :],
-                                       cv2.COLORMAP_TURBO), cv2.COLOR_BGR2RGB)[0]
+TURBO = TURBO_LUT[::-1]
 
 
 def to_qimage(rgb):
     h, w, _ = rgb.shape
     rgb = np.ascontiguousarray(rgb)
     return QImage(rgb.data, w, h, 3 * w, QImage.Format.Format_RGB888).copy()
+
+
+def save_png(path, arr):
+    """RGB uint8 (h, w, 3) or 16-bit grayscale (h, w) -> PNG."""
+    arr = np.ascontiguousarray(arr)
+    h, w = arr.shape[:2]
+    if arr.ndim == 2:
+        img = QImage(arr.data, w, h, 2 * w, QImage.Format.Format_Grayscale16)
+    else:
+        img = QImage(arr.data, w, h, 3 * w, QImage.Format.Format_RGB888)
+    img.save(path, "PNG")
 
 
 def meters(mm):
@@ -643,10 +686,10 @@ class MainWindow(QMainWindow):
         os.makedirs(SNAP_DIR, exist_ok=True)
         stamp = time.strftime("%Y%m%d_%H%M%S")
         if f["side"] is not None:
-            cv2.imwrite(f"{SNAP_DIR}/{stamp}_{f['kind']}.png", cv2.cvtColor(f["side"], cv2.COLOR_RGB2BGR))
+            save_png(f"{SNAP_DIR}/{stamp}_{f['kind']}.png", f["side"])
         if f.get("depth") is not None:
-            cv2.imwrite(f"{SNAP_DIR}/{stamp}_depth_mm.png", f["depth"])   # 16-bit, value = mm
-            cv2.imwrite(f"{SNAP_DIR}/{stamp}_depth_view.png", cv2.cvtColor(f["depth_rgb"], cv2.COLOR_RGB2BGR))
+            save_png(f"{SNAP_DIR}/{stamp}_depth_mm.png", f["depth"])   # 16-bit, value = mm
+            save_png(f"{SNAP_DIR}/{stamp}_depth_view.png", f["depth_rgb"])
         self.show_toast(f"저장됨 · ~/Pictures/Astra Viewer/{stamp}_*.png")
 
     # ---- keyboard

@@ -1,5 +1,5 @@
-numpy==2.5.5
-opencv-python==5.1.0.95
+# versions chosen so every bundled binary runs on macOS 11 (all Apple Silicon Macs)
+numpy==1.26.4             # installed from the macosx_11_0_arm64 wheel by setup.sh
 openni==2.3.0
-PySide6-Essentials==6.12.1
+PySide6-Essentials==6.5.3 # Qt 6.5 = last Qt supporting macOS 11
 pyinstaller==6.22.3
