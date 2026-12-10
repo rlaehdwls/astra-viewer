@@ -186,6 +186,22 @@ index 0f0ff97..8169254 100644
  	LDFLAGS += -framework CoreFoundation -framework IOKit
  endif
  
+diff --git a/ThirdParty/GL/glh/glh_linear.h b/ThirdParty/GL/glh/glh_linear.h
+index 422c05f..64a60ba 100644
+--- a/ThirdParty/GL/glh/glh_linear.h
++++ b/ThirdParty/GL/glh/glh_linear.h
+@@ -52,6 +52,11 @@ glh_linear.h
+ #include <memory.h>
+ #include <math.h>
+ #include <assert.h>
++// load libc++ before the `equivalent` macro below, which clashes with std::error_category::equivalent
++#include <system_error>
++#include <string>
++#include <vector>
++#include <iostream>
+ 
+ // only supports float for now...
+ #define GLH_REAL_IS_FLOAT
 diff --git a/ThirdParty/PSCommon/BuildSystem/CommonDefs.mak b/ThirdParty/PSCommon/BuildSystem/CommonDefs.mak
 index dd88b04..4b31305 100644
 --- a/ThirdParty/PSCommon/BuildSystem/CommonDefs.mak
