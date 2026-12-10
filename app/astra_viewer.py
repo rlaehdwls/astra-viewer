@@ -239,7 +239,7 @@ class CameraWorker(QThread):
                     elif cmd[0] == "laser":
                         cam.set_laser(cmd[1])
                 except Exception as e:
-                    self.message.emit(f"카메라 오류: {e}")
+                    self.message.emit(f"Camera error: {e}")
                 self.status.emit(cam.kind or "paused")
 
             if cam.kind is None:
@@ -257,7 +257,7 @@ class CameraWorker(QThread):
                     n += 1
                     got = True
             except Exception as e:
-                self.message.emit(f"카메라 오류: {e}")
+                self.message.emit(f"Camera error: {e}")
                 time.sleep(0.2)
             if time.time() - fps_t >= 1:
                 fps, fps_t, n = n / (time.time() - fps_t), time.time(), 0
@@ -519,8 +519,8 @@ class MainWindow(QMainWindow):
         seg_lay.setSpacing(2)
         self.views = QButtonGroup(self)
         self.view_btn = {}
-        for kind, label, tip in [("color", "깊이 + 컬러", "Tab"), ("ir", "깊이 + IR", "Tab"),
-                                 ("hd", "HD 컬러", "H · 1280×960, 약 6.5fps, 깊이 없음")]:
+        for kind, label, tip in [("color", "Depth + Color", "Tab"), ("ir", "Depth + IR", "Tab"),
+                                 ("hd", "HD Color", "H · 1280×960, ~6.5fps, no depth")]:
             b = button(label, name="", checkable=True, tip=tip)
             self.views.addButton(b)
             seg_lay.addWidget(b)
@@ -529,22 +529,22 @@ class MainWindow(QMainWindow):
         top.addWidget(seg)
         top.addStretch()
 
-        self.laser_btn = button("레이저 켜짐", checkable=True, tip="L · 적외선 패턴 프로젝터")
+        self.laser_btn = button("Laser on", checkable=True, tip="L · infrared pattern projector")
         self.laser_btn.clicked.connect(self.toggle_laser)
-        self.pause_btn = button("일시정지", checkable=True, tip="P · 스트림을 모두 끔 (카메라 식힘)")
+        self.pause_btn = button("Pause", checkable=True, tip="P · turns off all streams (lets the camera cool)")
         self.pause_btn.clicked.connect(self.toggle_pause)
-        self.snap_btn = button("스냅샷", name="accent", tip="Space · ~/Pictures/Astra Viewer")
+        self.snap_btn = button("Snapshot", name="accent", tip="Space · ~/Pictures/Astra Viewer")
         self.snap_btn.clicked.connect(self.snapshot)
         for b in (self.laser_btn, self.pause_btn, self.snap_btn):
             top.addWidget(b)
         outer.addLayout(top)
 
         # ---- cards
-        self.depth_view = VideoView("카메라 연결 대기 중…")
+        self.depth_view = VideoView("Waiting for camera…")
         self.depth_view.overlay = self.draw_depth_overlay
         self.legend = Legend()
         self.depth_card = Card("DEPTH", self.depth_view, self.legend)
-        self.side_view = VideoView("카메라 연결 대기 중…")
+        self.side_view = VideoView("Waiting for camera…")
         spacer = QWidget()
         spacer.setFixedHeight(self.legend.height())    # keeps both images the same size
         self.side_card = Card("COLOR", self.side_view, spacer)
@@ -558,8 +558,8 @@ class MainWindow(QMainWindow):
         bottom = QHBoxLayout()
         self.toast = QLabel()
         self.toast.setObjectName("toast")
-        hint = QLabel("Tab 컬러/IR   ·   H HD   ·   L 레이저   ·   P 일시정지   ·   Space 스냅샷   ·   Q 종료"
-                      "        깊이 화면 위에 마우스를 올리면 그 지점 거리 표시")
+        hint = QLabel("Tab Color/IR   ·   H HD   ·   L Laser   ·   P Pause   ·   Space Snapshot   ·   Q Quit"
+                      "        Hover over the depth view to see the distance")
         hint.setObjectName("hint")
         bottom.addWidget(self.toast)
         bottom.addStretch()
@@ -577,9 +577,9 @@ class MainWindow(QMainWindow):
         self.kind = kind
         live = kind in ("color", "ir", "hd")
         color, text = {
-            "searching": ("#ff9f0a", "카메라 찾는 중 · 연결하거나 다른 앱을 닫아주세요"),
-            "paused": ("#8e8f96", "일시정지 · 카메라 스트림 꺼짐"),
-        }.get(kind, ("#30d158", "연결됨 · Astra Mini"))
+            "searching": ("#ff9f0a", "Looking for camera · plug it in or close other apps using it"),
+            "paused": ("#8e8f96", "Paused · camera streams off"),
+        }.get(kind, ("#30d158", "Connected · Astra Mini"))
         self.dot.setStyleSheet(f"background: {color}; border-radius: 4px;")
         self.state_lbl.setText(text)
 
@@ -593,7 +593,7 @@ class MainWindow(QMainWindow):
             self.views.setExclusive(True)
         self.pause_btn.setEnabled(kind != "searching")
         self.pause_btn.setChecked(kind == "paused")
-        self.pause_btn.setText("재개" if kind == "paused" else "일시정지")
+        self.pause_btn.setText("Resume" if kind == "paused" else "Pause")
         self.laser_btn.setEnabled(kind in ("color", "ir"))
         self.snap_btn.setEnabled(live)
 
@@ -603,7 +603,7 @@ class MainWindow(QMainWindow):
         self.last = None
         self.depth_view.set_image(None)
         self.side_view.set_image(None)
-        msg = {"searching": "카메라 연결 대기 중…", "paused": "일시정지됨 · P 또는 재개 버튼"}.get(kind, "시작하는 중…")
+        msg = {"searching": "Waiting for camera…", "paused": "Paused · press P or Resume"}.get(kind, "Starting…")
         self.depth_view.set_placeholder(msg)
         self.side_view.set_placeholder(msg)
         self.depth_card.set_chips()
@@ -622,11 +622,11 @@ class MainWindow(QMainWindow):
             self.depth_view.set_image(f["depth_rgb"])
             self.legend.set_range(f["lo"], f["hi"])
             if f["laser"]:
-                self.depth_card.set_chips(f"유효 {f['valid'] * 100:.0f}%")
+                self.depth_card.set_chips(f"valid {f['valid'] * 100:.0f}%")
             else:
-                self.depth_card.set_chips("레이저 꺼짐")
+                self.depth_card.set_chips("Laser off")
         self.laser_btn.setChecked(not f["laser"])
-        self.laser_btn.setText("레이저 켜짐" if f["laser"] else "레이저 꺼짐")
+        self.laser_btn.setText("Laser on" if f["laser"] else "Laser off")
 
     def draw_depth_overlay(self, p, t):
         f = self.last
@@ -651,7 +651,7 @@ class MainWindow(QMainWindow):
         p.drawEllipse(pt, 9, 9)
         p.setPen(QPen(QColor("white"), 2))
         p.drawEllipse(pt, 9, 9)
-        label = meters(mm) if mm else "측정 안 됨"
+        label = meters(mm) if mm else "no reading"
         at = QPointF(pt.x() + 16, pt.y())
         if at.x() + 110 > t.right():
             at = QPointF(pt.x() - 16 - p.fontMetrics().horizontalAdvance(label) - 18, pt.y())
@@ -671,7 +671,7 @@ class MainWindow(QMainWindow):
         if self.last and self.kind in ("color", "ir"):
             on = not self.last["laser"]
             self.worker.send("laser", on)
-            self.show_toast("레이저 켜짐" if on else "레이저 꺼짐 · 깊이 측정이 멈춥니다", 2000)
+            self.show_toast("Laser on" if on else "Laser off · depth measurement stops", 2000)
 
     def toggle_pause(self):
         if self.kind == "paused":
@@ -690,7 +690,7 @@ class MainWindow(QMainWindow):
         if f.get("depth") is not None:
             save_png(f"{SNAP_DIR}/{stamp}_depth_mm.png", f["depth"])   # 16-bit, value = mm
             save_png(f"{SNAP_DIR}/{stamp}_depth_view.png", f["depth_rgb"])
-        self.show_toast(f"저장됨 · ~/Pictures/Astra Viewer/{stamp}_*.png")
+        self.show_toast(f"Saved · ~/Pictures/Astra Viewer/{stamp}_*.png")
 
     # ---- keyboard
     def event(self, e):

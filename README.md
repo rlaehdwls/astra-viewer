@@ -1,48 +1,48 @@
 # Astra Viewer — Orbbec Astra Mini on Apple Silicon
 
-Orbbec Astra Mini (USB `2bc5:0404`, OpenNI 프로토콜) 를 **모든 Apple Silicon 맥 (M1 이후, macOS 11 Big Sur 이상)** 에서 쓰기 위한 드라이버 빌드와 뷰어 앱.
-Orbbec SDK v2 는 이 모델을 지원하지 않으므로, 오픈소스 OpenNI2 PS1080 드라이버를 arm64 + Orbbec USB ID 로 패치해 사용한다.
+Driver build and viewer app for using the Orbbec Astra Mini (USB `2bc5:0404`, OpenNI protocol) on **every Apple Silicon Mac (M1 and later, macOS 11 Big Sur or newer)**.
+Orbbec SDK v2 does not support this model, so the open-source OpenNI2 PS1080 driver is patched for arm64 and the Orbbec USB IDs.
 
-## 앱 (Astra Viewer)
-Qt(PySide6) 기반 다크 UI. 카메라는 별도 스레드에서 돌아서 화면이 멈추지 않는다.
+## App (Astra Viewer)
+Dark Qt (PySide6) UI. The camera runs on its own thread, so the window never freezes.
 
-- 보기: `깊이 + 컬러` (640×480 @30fps) · `깊이 + IR` (640×480 @30fps) · `HD 컬러` (1280×960 @~6.5fps, 깊이 없음)
-- 깊이 화면에 마우스를 올리면 그 지점 거리 표시, 하단에 색상 범례(가까움–멂)
-- 레이저 on/off, 일시정지(발열 감소), 스냅샷
+- Views: `Depth + Color` (640×480 @30fps) · `Depth + IR` (640×480 @30fps) · `HD Color` (1280×960 @~6.5fps, no depth)
+- Hover over the depth image to see the distance at that point; color legend (near–far) at the bottom
+- Laser on/off, pause (reduces heat), snapshots
 
-| 키 | 동작 |
+| Key | Action |
 |---|---|
-| TAB | 컬러 ↔ IR |
-| H | HD 컬러 on/off |
-| L | 레이저 on/off (꺼지면 깊이 측정 멈춤) |
-| P | 일시정지 / 재개 (모든 스트림 off) |
-| SPACE | 스냅샷 → `~/Pictures/Astra Viewer/` (`*_depth_mm.png` = 16bit, 값 = mm) |
-| Q / ESC / Cmd+Q | 종료 |
+| TAB | Color ↔ IR |
+| H | HD color on/off |
+| L | Laser on/off (depth stops while off) |
+| P | Pause / resume (all streams off) |
+| SPACE | Snapshot → `~/Pictures/Astra Viewer/` (`*_depth_mm.png` = 16-bit, value = mm) |
+| Q / ESC / Cmd+Q | Quit |
 
-키는 한글 입력 상태에서도 동작한다.
+Keys also work while a non-Latin input source (e.g. Korean) is active.
 
-## 설치 / 빌드
-필요: Apple Silicon 맥, [python.org 의 Python 3.11 설치 파일](https://www.python.org/downloads/macos/)
-(Homebrew Python 은 빌드한 macOS 버전에서만 돌아가므로 배포용 앱에는 쓰지 않는다)
+## Install / build
+Requires: an Apple Silicon Mac and the [Python 3.11 installer from python.org](https://www.python.org/downloads/macos/)
+(Homebrew Python only runs on the macOS version it was built for, so it is not used for the distributed app)
 
 ```sh
-./setup.sh                          # venv 생성 + 패키지 설치
-venv/bin/python app/astra_viewer.py # 바로 실행
-./app/build.sh                      # 또는 .app 빌드 → ~/Applications/Astra Viewer.app
+./setup.sh                          # create venv + install packages
+venv/bin/python app/astra_viewer.py # run directly
+./app/build.sh                      # or build the .app → ~/Applications/Astra Viewer.app
 ```
 
-`app/runtime/` 에 빌드된 드라이버(arm64, macOS 11+)가 들어 있으므로 OpenNI2 를 직접 빌드할 필요는 없다.
+`app/runtime/` already contains the built drivers (arm64, macOS 11+), so you don't need to build OpenNI2 yourself.
 
-### macOS 11 지원을 위한 버전 선택
-앱에 들어가는 모든 바이너리의 최소 macOS 가 11.0 이 되도록 맞췄다.
-- Python 3.11 (python.org) · PySide6 6.5 (macOS 11 을 지원하는 마지막 Qt) · numpy 1.26 (`macosx_11_0_arm64` 휠 강제 설치)
-- OpenCV 는 쓰지 않음 (색상 변환·컬러맵·PNG 저장은 numpy + Qt)
-- OpenNI2 / libusb 는 `-mmacosx-version-min=11.0` 으로 빌드
+### Version choices for macOS 11 support
+Every binary bundled in the app has a minimum macOS of 11.0.
+- Python 3.11 (python.org) · PySide6 6.5 (last Qt that supports macOS 11) · numpy 1.26 (`macosx_11_0_arm64` wheel forced)
+- No OpenCV (color conversion, colormap and PNG saving use numpy + Qt)
+- OpenNI2 / libusb built with `-mmacosx-version-min=11.0`
 
-다른 맥에서 처음 열 때 "확인되지 않은 개발자" 경고가 뜨면 앱을 우클릭 → 열기.
+If another Mac shows an "unidentified developer" warning on first launch, right-click the app → Open.
 
-### 드라이버를 직접 빌드하려면
-필요: Xcode Command Line Tools, Homebrew `libusb` (헤더용)
+### Building the driver yourself
+Requires: Xcode Command Line Tools, Homebrew `libusb` (for headers)
 ```sh
 git clone https://github.com/structureio/OpenNI2.git
 cd OpenNI2 && git checkout 3b787cc8b06e4129d1c5d7daf99e04413ac42266
@@ -50,41 +50,40 @@ git apply ../astra-arm64.patch
 make -C ThirdParty/PSCommon/XnLib/Source PLATFORM=Arm64 CFG=Release
 make -C Source/Core PLATFORM=Arm64 CFG=Release
 make -C Source/Drivers/PS1080 PLATFORM=Arm64 CFG=Release
-# 결과: Bin/Arm64-Release/{libOpenNI2.dylib, OpenNI2/Drivers/libPS1080.dylib}
-# app/runtime 에 복사한 뒤 libPS1080 의 libusb 경로를 @loader_path 로 변경:
+# output: Bin/Arm64-Release/{libOpenNI2.dylib, OpenNI2/Drivers/libPS1080.dylib}
+# copy into app/runtime, then point libPS1080's libusb path at @loader_path:
 #   install_name_tool -change /opt/homebrew/opt/libusb/lib/libusb-1.0.0.dylib @loader_path/libusb-1.0.0.dylib libPS1080.dylib
 #   codesign --force -s - libPS1080.dylib
 ```
 
-libusb (1.0.30) 도 macOS 11 용으로 소스에서 빌드:
+libusb (1.0.30) is also built from source for macOS 11:
 ```sh
 CFLAGS="-arch arm64 -mmacosx-version-min=11.0 -O2" LDFLAGS="-arch arm64 -mmacosx-version-min=11.0" \
   ./configure --disable-static && make
 install_name_tool -id @loader_path/libusb-1.0.0.dylib libusb/.libs/libusb-1.0.0.dylib
 ```
 
-## 패치 내용 (`astra-arm64.patch`)
-- 빌드 시스템: `arm64` 를 64bit `Arm64` 플랫폼으로 인식 (최소 macOS 11.0), Homebrew 경로 `/opt/homebrew`
-- PS1080 드라이버: Orbbec USB ID `2bc5:0401–0404, 0407` 추가
-- USB: macOS 에서 버스 번호 0 으로 잡히는 포트도 열리도록 수정 (원본은 bus 0 을 잘못된 경로로 거부)
-- OpenNI Core: 장치 열기 실패 후 재시도 시 NULL 장치로 크래시하던 버그 수정
+## What the patch changes (`astra-arm64.patch`)
+- Build system: treats `arm64` as a 64-bit `Arm64` platform (minimum macOS 11.0), Homebrew path `/opt/homebrew`
+- PS1080 driver: adds Orbbec USB IDs `2bc5:0401–0404, 0407`
+- USB: ports that enumerate as bus number 0 on macOS can now be opened (stock code rejected bus 0 as an invalid path)
+- OpenNI Core: fixes a crash on a NULL device when retrying after a failed device open
 
+## Layout
+- `app/astra_viewer.py` — app source
+- `app/runtime/` — drivers bundled into the app (libOpenNI2, libPS1080, libusb)
+- `app/build.sh`, `app/make_icon.py` — .app build + icon generation
+- `setup.sh`, `requirements.txt` — development environment (venv)
+- `test/` — low-level test code (depth_test, usbdesc)
 
-## 폴더
-- `app/astra_viewer.py` — 앱 소스
-- `app/runtime/` — 앱에 들어가는 드라이버 (libOpenNI2, libPS1080, libusb)
-- `app/build.sh`, `app/make_icon.py` — .app 빌드 + 아이콘 생성
-- `setup.sh`, `requirements.txt` — 개발 환경(venv) 생성
-- `test/` — 저수준 테스트 코드 (depth_test, usbdesc)
+## Hardware limits found on this device
+- IR and color share one USB endpoint → can't run at the same time
+- depth + IR only works when both are 640x480 (different resolutions give depth = 0)
+- Color input format must be set to uncompressed YUYV (7) (the default compressed YUV is dropped as corrupt)
+- 1280x960 color only outputs RGB888/YUV422 and can't run with depth / 1280x720 gives a broken image
+- The depth gain property has no effect; the laser property (0x1080E007) is write-only and is re-enabled whenever a stream starts
 
-## 이 기기에서 확인된 하드웨어 제약
-- IR 과 컬러는 같은 USB 엔드포인트 → 동시에 못 켬
-- depth + IR 은 둘 다 640x480 일 때만 정상 (해상도 다르면 depth = 0)
-- 컬러는 입력 포맷을 비압축 YUYV(7) 로 설정해야 함 (기본 압축 YUV 는 corrupt 로 버려짐)
-- 1280x960 컬러는 RGB888/YUV422 출력만, depth 와 동시 불가 / 1280x720 은 깨진 영상
-- 깊이 게인 속성은 효과 없음, 레이저 속성(0x1080E007)은 쓰기 전용이고 스트림 시작 시 다시 켜짐
-
-## 라이선스
+## Licenses
 - OpenNI2 (`app/runtime/libOpenNI2.dylib`, `libPS1080.dylib`, `astra-arm64.patch`): Apache License 2.0
-- libusb (`app/runtime/OpenNI2/Drivers/libusb-1.0.0.dylib`, 1.0.30 소스 빌드): LGPL-2.1
-- Turbo 컬러맵 데이터: Google, Apache License 2.0
+- libusb (`app/runtime/OpenNI2/Drivers/libusb-1.0.0.dylib`, built from 1.0.30 source): LGPL-2.1
+- Turbo colormap data: Google, Apache License 2.0
